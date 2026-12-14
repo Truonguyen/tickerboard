@@ -1,0 +1,41 @@
+# TickerBoard
+
+Real-time market data platform. Portfolio project, so code should be clean,
+well-structured, tested, and easy for me to explain in interviews.
+
+## Architecture
+Simulator -> Kafka (topic: ticks) -> consumers:
+  - Aggregator: builds 1m/5m OHLC candles, caches latest price in Redis
+  - Alert engine: evaluates user rules per tick, idempotent, dead-letter queue
+  - Persister: writes history and users to PostgreSQL
+  - WebSocket gateway: fans out live updates to clients
+Web client (React) connects to the gateway over WebSockets.
+
+## Stack
+- Backend: Node.js 20 + TypeScript (strict mode), kafkajs, ws, pg, ioredis
+- Frontend: React + TypeScript, virtualized list for 1000+ symbols
+- Infra: Docker Compose locally (Kafka, Postgres, Redis); later Terraform + AWS
+- CI/CD: GitHub Actions
+- Observability: Prometheus + Grafana
+- Tests: Vitest for backend, Jest or Karma for frontend, k6 for load tests
+
+## Repo layout
+services/simulator, services/gateway, services/aggregator,
+services/alerts, services/persister, web/, infra/
+
+## Conventions
+- TypeScript strict, no `any`
+- Small modules, shared types in a `packages/shared` folder
+- Config via environment variables
+- Every service gets a README and a Dockerfile
+- Explain non-obvious design decisions in comments
+
+## Current state
+The `docker-compose.yml` stack with Kafka, Postgres, and Redis is complete.
+The simulator publishes random-walk ticks to the `ticks` topic, and the tick
+flow from the simulator through Kafka has been verified.
+React initial UI is complete in `web/`: responsive market overview,
+searchable watchlist, live activity feed, mock market data, and focused
+Vitest coverage. The gateway service consumes `ticks` from Kafka and broadcasts
+them to WebSocket clients. The React app connects to the gateway and renders
+the latest tick per symbol in a live table.
