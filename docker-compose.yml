@@ -45,3 +45,17 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
+
+  persister:
+    build: ./services/persister
+    restart: on-failure
+    environment:
+      KAFKA_BROKERS: kafka:29092
+      KAFKA_GROUP_ID: persister
+      KAFKA_TOPIC: ticks
+      POSTGRES_URL: postgres://postgres:dev@postgres:5432/tickerboard
+      BATCH_MAX_MESSAGES: 1000
+      BATCH_INTERVAL_MS: 500
+    depends_on:
+      kafka:
+        condition: service_healthy

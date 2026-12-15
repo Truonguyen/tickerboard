@@ -39,3 +39,6 @@ searchable watchlist, live activity feed, mock market data, and focused
 Vitest coverage. The gateway service consumes `ticks` from Kafka and broadcasts
 them to WebSocket clients. The React app connects to the gateway and renders
 the latest tick per symbol in a live table.
+The persister service consumes `ticks` with the `persister` consumer group,
+bulk-inserts buffered ticks into Postgres, and commits Kafka offsets only after
+successful inserts.
