@@ -29,9 +29,10 @@ The development server is available at `http://localhost:5173`.
 
 Set `VITE_WS_URL` to change the gateway endpoint. Copy `.env.example` to
 `.env.local` for local overrides; the defaults are `ws://localhost:8080` and
-`/api/history`. The Vite dev server proxies `/api/history` to
-`http://localhost:8081/history`. Production deployments should configure
-`VITE_HISTORY_URL` or route `/api/history` through their reverse proxy.
+`/history`. The Vite dev server proxies `/history` to
+`http://localhost:8083/history`, where the standalone API service listens.
+Production deployments should configure `VITE_HISTORY_URL` or route `/history`
+through their reverse proxy.
 The development server serves `/health` for a simple HTTP health check.
 
 ## Data boundaries

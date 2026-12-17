@@ -12,7 +12,7 @@ import { useTickStream } from './hooks/useTickStream'
 const websocketUrl =
   import.meta.env.VITE_WS_URL ?? 'ws://localhost:8080'
 const historyUrl =
-  import.meta.env.VITE_HISTORY_URL ?? '/api/history'
+  import.meta.env.VITE_HISTORY_URL ?? '/history'
 const subscribedSymbols = watchlistItems.map((item) => item.symbol)
 
 function App() {

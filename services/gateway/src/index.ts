@@ -3,6 +3,7 @@ import { Kafka } from 'kafkajs'
 import { WebSocket, WebSocketServer } from 'ws'
 import { broadcastTick } from './broadcast.js'
 import { loadConfig } from './config.js'
+import { sendSnapshot } from './snapshot.js'
 import { parseTick } from './tick.js'
 import { parseSubscribeMessage } from './subscriptions.js'
 
@@ -28,6 +29,7 @@ async function main(): Promise<void> {
   })
   const webSocketServer = new WebSocketServer({ noServer: true })
   const subscriptions = new Map<WebSocket, Set<string>>()
+  const latestTicks = new Map<string, ReturnType<typeof parseTick>>()
 
   webSocketServer.on('error', (error) => {
     console.error('WebSocket server error', error)
@@ -54,6 +56,9 @@ async function main(): Promise<void> {
       }
 
       subscriptions.set(client, new Set(symbols))
+      sendSnapshot(client, symbols, latestTicks, (error) => {
+        console.error('Failed to send tick snapshot to WebSocket client', error)
+      })
     })
     client.on('close', () => subscriptions.delete(client))
   })
@@ -90,6 +95,7 @@ async function main(): Promise<void> {
   await consumer.run({
     eachMessage: async ({ message }) => {
       const tick = parseTick(message.value)
+      latestTicks.set(tick.symbol, tick)
       broadcastTick(webSocketServer.clients, tick, subscriptions, (error) => {
         console.error('Failed to send tick to WebSocket client', error)
       })
