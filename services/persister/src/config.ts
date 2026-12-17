@@ -6,6 +6,7 @@ export interface PersisterConfig {
   batchMaxMessages: number
   batchIntervalMs: number
   migrationPath: string
+  healthPort: number
 }
 
 function requiredEnvironment(
@@ -50,5 +51,9 @@ export function loadConfig(environment: NodeJS.ProcessEnv): PersisterConfig {
     migrationPath:
       environment.MIGRATION_PATH ??
       'migrations/001_create_ticks.sql',
+    healthPort: parsePositiveInteger(
+      environment.HEALTH_PORT ?? '8081',
+      'HEALTH_PORT',
+    ),
   }
 }

@@ -9,8 +9,8 @@ interface LiveTickTableProps {
 const statusLabels: Record<ConnectionStatus, string> = {
   connecting: 'Connecting',
   live: 'Live',
-  reconnecting: 'Reconnecting',
-  offline: 'Offline',
+  reconnecting: 'Disconnected · reconnecting',
+  offline: 'Disconnected',
 }
 
 function formatTickTime(timestamp: number): string {
@@ -36,7 +36,11 @@ export function LiveTickTable({
           <p className="eyebrow">WebSocket stream</p>
           <h2 id="live-ticks-heading">Live ticks</h2>
         </div>
-        <span className={`connection-status connection-status--${status}`}>
+        <span
+          className={`connection-status connection-status--${status}`}
+          role="status"
+          aria-live="polite"
+        >
           <span aria-hidden="true" />
           {statusLabels[status]}
         </span>

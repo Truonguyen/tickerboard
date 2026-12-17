@@ -37,6 +37,11 @@ export interface Tick {
   ts: number
 }
 
+export interface TickEvent {
+  sequence: number
+  tick: Tick
+}
+
 export type ConnectionStatus =
   | 'connecting'
   | 'live'

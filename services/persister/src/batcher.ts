@@ -1,7 +1,11 @@
+const INITIAL_RETRY_DELAY_MS = 500
+const MAX_RETRY_DELAY_MS = 30000
+
 export class BatchBuffer<T> {
   private pending: T[] = []
   private timer: ReturnType<typeof setTimeout> | undefined
-  private flushChain: Promise<void> = Promise.resolve()
+  private flushInProgress: Promise<void> | undefined
+  private closed = false
 
   constructor(
     private readonly flush: (items: T[]) => Promise<void>,
@@ -11,6 +15,10 @@ export class BatchBuffer<T> {
   ) {}
 
   async add(item: T): Promise<void> {
+    if (this.closed) {
+      throw new Error('Cannot add messages after the batch buffer is closed')
+    }
+
     this.pending.push(item)
 
     if (this.pending.length === 1) {
@@ -23,14 +31,11 @@ export class BatchBuffer<T> {
   }
 
   async close(): Promise<void> {
+    this.closed = true
     this.clearTimer()
 
-    try {
+    while (this.pending.length > 0 || this.flushInProgress) {
       await this.flushPending()
-      await this.flushChain
-    } catch (error) {
-      this.clearTimer()
-      throw error
     }
   }
 
@@ -50,6 +55,14 @@ export class BatchBuffer<T> {
   }
 
   private async flushPending(): Promise<void> {
+    if (this.flushInProgress) {
+      await this.flushInProgress
+      if (this.pending.length > 0) {
+        await this.flushPending()
+      }
+      return
+    }
+
     if (this.pending.length === 0) {
       return
     }
@@ -57,15 +70,38 @@ export class BatchBuffer<T> {
     const items = this.pending.splice(0)
     this.clearTimer()
 
-    const operation = this.flushChain.then(() => this.flush(items))
-    this.flushChain = operation.catch(() => undefined)
+    const operation = this.flushWithRetry(items)
+    this.flushInProgress = operation
 
     try {
       await operation
-    } catch (error) {
-      this.pending.unshift(...items)
+    } finally {
+      this.flushInProgress = undefined
+    }
+
+    if (this.pending.length >= this.maxMessages) {
+      await this.flushPending()
+    } else if (this.pending.length > 0 && this.timer === undefined) {
       this.scheduleTimer()
-      throw error
+    }
+  }
+
+  private async flushWithRetry(items: T[]): Promise<void> {
+    let attempt = 0
+
+    while (true) {
+      try {
+        await this.flush(items)
+        return
+      } catch (error) {
+        this.onError(error)
+        const delay = Math.min(
+          INITIAL_RETRY_DELAY_MS * 2 ** attempt,
+          MAX_RETRY_DELAY_MS,
+        )
+        attempt += 1
+        await new Promise<void>((resolve) => setTimeout(resolve, delay))
+      }
     }
   }
 }

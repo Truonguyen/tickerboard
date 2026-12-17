@@ -19,4 +19,12 @@ describe('LiveTickTable', () => {
     ).toBeVisible()
     expect(screen.getByRole('cell', { name: '$198.73' })).toBeVisible()
   })
+
+  it('shows a visible disconnected indicator', () => {
+    const { getByRole } = render(
+      <LiveTickTable ticks={[]} status="offline" error={null} />,
+    )
+
+    expect(getByRole('status')).toHaveTextContent('Disconnected')
+  })
 })

@@ -6,15 +6,23 @@ export interface BroadcastClient {
   send(data: string): void
 }
 
+export type ClientSubscriptions = Map<BroadcastClient, Set<string>>
+
 export function broadcastTick(
   clients: Iterable<BroadcastClient>,
   tick: Tick,
+  subscriptions: ClientSubscriptions,
   onError: (error: unknown) => void,
 ): void {
   const payload = JSON.stringify(tick)
 
   for (const client of clients) {
     if (client.readyState !== WebSocket.OPEN) {
+      continue
+    }
+
+    const symbols = subscriptions.get(client)
+    if (symbols === undefined || !symbols.has(tick.symbol)) {
       continue
     }
 

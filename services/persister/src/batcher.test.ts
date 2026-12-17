@@ -35,11 +35,12 @@ describe('BatchBuffer', () => {
     await buffer.close()
   })
 
-  it('requeues messages when a flush fails', async () => {
+  it('retries failed batches with exponential backoff', async () => {
     vi.useFakeTimers()
     const error = new Error('insert failed')
     const flush = vi
       .fn<(items: number[]) => Promise<void>>()
+      .mockRejectedValueOnce(error)
       .mockRejectedValueOnce(error)
       .mockResolvedValueOnce(undefined)
     const onError = vi.fn()
@@ -49,9 +50,37 @@ describe('BatchBuffer', () => {
     await vi.advanceTimersByTimeAsync(500)
 
     expect(onError).toHaveBeenCalledWith(error)
+    expect(flush).toHaveBeenCalledTimes(1)
 
     await vi.advanceTimersByTimeAsync(500)
-    expect(flush).toHaveBeenNthCalledWith(2, [1])
+    expect(flush).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(999)
+    expect(flush).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(flush).toHaveBeenNthCalledWith(3, [1])
+
+    await buffer.close()
+  })
+
+  it('waits for retry success before adding another full batch', async () => {
+    vi.useFakeTimers()
+    const error = new Error('insert failed')
+    const flush = vi
+      .fn<(items: number[]) => Promise<void>>()
+      .mockRejectedValueOnce(error)
+      .mockResolvedValue(undefined)
+    const buffer = new BatchBuffer(flush, 2, 500, vi.fn())
+
+    await buffer.add(1)
+    const secondAdd = buffer.add(2)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(flush).toHaveBeenCalledWith([1, 2])
+
+    await vi.advanceTimersByTimeAsync(500)
+    await secondAdd
+    expect(flush).toHaveBeenCalledTimes(2)
+    expect(flush).toHaveBeenLastCalledWith([1, 2])
 
     await buffer.close()
   })

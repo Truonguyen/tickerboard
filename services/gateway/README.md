@@ -23,3 +23,14 @@ npm start
 ```
 
 The WebSocket endpoint is `ws://localhost:8080`.
+
+Clients can subscribe to only the symbols they need by sending:
+
+```json
+{"type":"subscribe","symbols":["AAPL","NVDA"]}
+```
+
+Symbols are trimmed and uppercased. An empty list subscribes to no symbols.
+New clients receive no ticks until they subscribe.
+`GET http://localhost:8080/health` reports healthy after the Kafka consumer
+has joined its group.

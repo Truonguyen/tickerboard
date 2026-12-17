@@ -1,4 +1,4 @@
-const consumer = kafka.consumer({ groupId: config.kafkaGroupId })export interface Tick {
+export interface Tick {
   symbol: string
   price: number
   ts: number

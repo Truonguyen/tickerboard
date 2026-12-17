@@ -1,12 +1,12 @@
 import { act, renderHook } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { MockWebSocket } from '../test/setup'
-import { useTickStream } from './useTickStream'
+import { getReconnectDelay, useTickStream } from './useTickStream'
 
 describe('useTickStream', () => {
   it('connects and keeps the latest tick for each symbol', () => {
     const { result } = renderHook(() =>
-      useTickStream('ws://gateway.test'),
+      useTickStream('ws://gateway.test', ['AAPL', 'MSFT']),
     )
     const socket = MockWebSocket.instances[0]
 
@@ -15,6 +15,9 @@ describe('useTickStream', () => {
     }
 
     act(() => socket.open())
+    expect(socket.sentMessages).toEqual([
+      JSON.stringify({ type: 'subscribe', symbols: ['AAPL', 'MSFT'] }),
+    ])
     act(() =>
       socket.message(
         JSON.stringify({ symbol: 'AAPL', price: 198.73, ts: 123 }),
@@ -30,5 +33,43 @@ describe('useTickStream', () => {
     expect(result.current.ticks).toEqual([
       { symbol: 'AAPL', price: 198.81, ts: 124 },
     ])
+  })
+
+  it('uses capped exponential reconnect delays', () => {
+    expect(getReconnectDelay(0)).toBe(1000)
+    expect(getReconnectDelay(1)).toBe(2000)
+    expect(getReconnectDelay(5)).toBe(30000)
+    expect(getReconnectDelay(10)).toBe(30000)
+  })
+
+  it('reconnects and resends subscriptions after a disconnect', async () => {
+    vi.useFakeTimers()
+    const { unmount } = renderHook(() =>
+      useTickStream('ws://gateway.test', ['NVDA']),
+    )
+    const firstSocket = MockWebSocket.instances[0]
+
+    if (!firstSocket) {
+      throw new Error('Expected initial WebSocket connection')
+    }
+
+    act(() => firstSocket.open())
+    act(() => firstSocket.close())
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000)
+    })
+
+    const secondSocket = MockWebSocket.instances[1]
+    expect(secondSocket).toBeDefined()
+    if (!secondSocket) {
+      throw new Error('Expected WebSocket reconnect')
+    }
+
+    act(() => secondSocket.open())
+    expect(secondSocket.sentMessages).toEqual([
+      JSON.stringify({ type: 'subscribe', symbols: ['NVDA'] }),
+    ])
+    unmount()
+    vi.useRealTimers()
   })
 })

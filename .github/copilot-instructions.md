@@ -38,7 +38,15 @@ React initial UI is complete in `web/`: responsive market overview,
 searchable watchlist, live activity feed, mock market data, and focused
 Vitest coverage. The gateway service consumes `ticks` from Kafka and broadcasts
 them to WebSocket clients. The React app connects to the gateway and renders
-the latest tick per symbol in a live table.
+the latest tick per symbol in a live table, subscribes to its watchlist symbols,
+and reconnects with exponential backoff.
 The persister service consumes `ticks` with the `persister` consumer group,
 bulk-inserts buffered ticks into Postgres, and commits Kafka offsets only after
-successful inserts.
+successful inserts. On graceful shutdown, it pauses intake, drains in-flight
+messages, and flushes before stopping its Kafka consumer. Simulator, gateway,
+persister, and web app expose
+`/health` endpoints; Compose also has health checks for its infrastructure
+services. The persister exposes `GET /history` for 1m/5m OHLC candles. The
+React client includes a selected-symbol candlestick detail view using
+`lightweight-charts`; it loads history before applying buffered live ticks and
+supports switching intervals.

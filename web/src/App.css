@@ -267,6 +267,110 @@ h2 {
   overflow: hidden;
 }
 
+.symbol-detail {
+  margin-top: 16px;
+  overflow: hidden;
+}
+
+.symbol-detail .panel__header {
+  align-items: center;
+  padding: 22px 24px;
+  border-bottom: 1px solid #edf1ef;
+}
+
+.symbol-detail h2 {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.symbol-detail__company {
+  color: #829087;
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.interval-picker {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid #e1e8e4;
+  border-radius: 9px;
+  background: #f7faf8;
+}
+
+.interval-picker button {
+  min-width: 42px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #718078;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.interval-picker button[aria-pressed="true"] {
+  background: #fff;
+  color: #1d6945;
+  box-shadow: 0 1px 3px rgba(24, 54, 40, 0.12);
+}
+
+.symbol-detail__chart-wrap {
+  position: relative;
+  min-height: 320px;
+  padding: 12px 12px 0;
+}
+
+.symbol-detail__chart {
+  width: 100%;
+  height: 320px;
+}
+
+.chart-message {
+  position: absolute;
+  inset: 12px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  background: rgba(255, 255, 255, 0.88);
+  color: #73827a;
+  font-size: 0.82rem;
+}
+
+.chart-message--error {
+  flex-direction: column;
+  color: #b1433a;
+}
+
+.chart-message button {
+  padding: 8px 12px;
+  border: 1px solid #dce4df;
+  border-radius: 7px;
+  background: #fff;
+  color: #1d6945;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.chart-attribution {
+  display: block;
+  width: fit-content;
+  margin: 0 24px 18px auto;
+  color: #87958d;
+  font-size: 0.65rem;
+  text-decoration: none;
+}
+
+.chart-attribution:hover {
+  color: #1d6945;
+}
+
 .live-table .panel__header {
   padding: 22px 24px;
   border-bottom: 1px solid #edf1ef;
@@ -640,8 +744,23 @@ h2 {
 
   .watchlist .panel__header,
   .activity-panel .panel__header,
-  .live-table .panel__header {
+  .live-table .panel__header,
+  .symbol-detail .panel__header {
     align-items: start;
+  }
+
+  .symbol-detail h2 {
+    flex-wrap: wrap;
+    gap: 5px 8px;
+  }
+
+  .symbol-detail__chart-wrap {
+    min-height: 260px;
+    padding: 8px 8px 0;
+  }
+
+  .symbol-detail__chart {
+    height: 260px;
   }
 
   .search {
