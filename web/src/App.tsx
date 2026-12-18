@@ -39,7 +39,7 @@ function App() {
             selectedSymbol={selectedSymbol}
             onSelect={setSelectedSymbol}
           />
-          <ActivityPanel />
+          <ActivityPanel alerts={stream.alerts} />
         </div>
       </main>
     </div>

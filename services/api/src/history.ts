@@ -24,9 +24,9 @@ export interface HistoryResponse {
 }
 
 const intervalSql: Record<CandleInterval, string> = {
-  '1m': '1 minute',
-  '5m': '5 minutes',
-  '1h': '1 hour',
+  '1m': 'minute',
+  '5m': '5m',
+  '1h': 'hour',
 }
 
 export function shapeHistoryResponse(
@@ -53,7 +53,24 @@ export async function queryHistory(
   const result = await pool.query<HistoryRow>(
     `WITH bucketed AS (
        SELECT
-         date_trunc($2::text, to_timestamp(ts::double precision / 1000.0)) AS bucket,
+         CASE
+           WHEN $2 = '5m' THEN
+             date_trunc(
+               'hour',
+               to_timestamp(ts::double precision / 1000.0)
+             ) +
+             floor(
+               extract(
+                 minute FROM
+                 to_timestamp(ts::double precision / 1000.0)
+               ) / 5
+             ) * interval '5 minutes'
+           ELSE
+             date_trunc(
+               $2::text,
+               to_timestamp(ts::double precision / 1000.0)
+             )
+         END AS bucket,
          price,
          ts,
          ctid

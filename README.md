@@ -9,19 +9,19 @@ live ticks to a React dashboard.
 
 | Level | Component | Responsibility |
 | --- | --- | --- |
-| Ingestion | `services/simulator` | Publishes AAPL, MSFT, NVDA, and TSLA random-walk ticks to `ticks` every 100 ms. |
+| Ingestion | `services/simulator` | Publishes AAPL, MSFT, NVDA, AMZN, and TSLA random-walk ticks to `ticks` every 100 ms. |
 | Transport | Kafka | Carries ticks and rule-change messages; consumer groups isolate each service. |
-| Live delivery | `services/gateway` | Subscribes clients to symbols, sends an in-memory latest-tick snapshot, and broadcasts live ticks over WebSockets. |
+| Live delivery | `services/gateway` | Subscribes clients to symbols, sends Redis-backed latest-tick snapshots, broadcasts live ticks, and forwards alert events over WebSockets. |
 | Persistence | `services/persister` | Buffers `ticks`, bulk-inserts them into Postgres, and commits offsets only after successful inserts. |
 | Aggregation | `services/aggregator` | Writes `latest:{symbol}` and updates 1m/5m candle hashes in Redis with atomic pipelined Lua updates. |
 | Rules and alerts | `services/api` | Stores rules in Postgres and publishes create/delete changes to `rule-changes`. |
 | Alert evaluation | `services/alerts` | Loads active rules, consumes `rule-changes`, conditionally triggers rules, publishes alerts, and uses an alerts DLQ after retries. |
 | Historical HTTP API | `services/api` | Queries 1m, 5m, and 1h OHLC candles from Postgres and serves rule endpoints. |
-| Frontend | `web` | React dashboard with watchlist selection, live ticks, reconnection status, and a `lightweight-charts` candlestick detail view. |
+| Frontend | `web` | React dashboard with watchlist selection, live ticks, alert activity, reconnection status, and a `lightweight-charts` candlestick detail view. |
 
-The current Compose stack runs Kafka, Postgres, Redis, the simulator, gateway,
-and persister. The API, aggregator, and alerts are standalone services and are
-started separately.
+The Compose stack runs Kafka, Postgres, Redis, the simulator, gateway,
+persister, API, aggregator, alerts, and web app. A Kafka initialization service
+creates the required topics before application services start.
 
 ## Architecture
 
@@ -63,23 +63,13 @@ From the repository root:
 docker compose up --build
 ```
 
-This starts Kafka, Postgres, Redis, the simulator, gateway, and persister.
 The simulator starts producing ticks; the gateway streams them; the persister
-writes them to Postgres.
+writes history; the aggregator maintains Redis candles; and alerts evaluate
+rules. Open `http://localhost:5173` for the React app. The app connects to
+`ws://localhost:8080` and uses `/history` for candles. The web container proxies
+history requests to the API on `localhost:8083`.
 
-In another terminal, start the React app:
-
-```powershell
-cd web
-npm install
-npm run dev
-```
-
-Open `http://localhost:5173`. The app connects to `ws://localhost:8080` and
-uses `/history` for candles. Its Vite proxy sends history requests to the API
-on `localhost:8083`.
-
-Stop the web app with `Ctrl+C`, then stop the Compose stack:
+Stop the stack:
 
 ```powershell
 docker compose down
@@ -88,61 +78,15 @@ docker compose down
 Use `docker compose down -v` only when you also want to delete the database
 and other named-volume data.
 
-## Run standalone services
+The Compose stack also exposes application health endpoints:
 
-The API, aggregator, and alerts are not currently part of `docker-compose.yml`.
-Start the infrastructure first, then run each service in its own terminal.
-
-Before starting alerts, create its Kafka topics once:
-
-```powershell
-docker exec tickerboard-kafka-1 /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic rule-changes --partitions 1 --replication-factor 1
-docker exec tickerboard-kafka-1 /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic alerts --partitions 1 --replication-factor 1
-docker exec tickerboard-kafka-1 /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic alerts-dlq --partitions 1 --replication-factor 1
-```
-
-If a topic already exists, its create command reports that fact and can be
-ignored.
-
-### API
-
-```powershell
-cd services/api
-npm install
-$env:KAFKA_BROKERS="localhost:9092"
-$env:POSTGRES_URL="postgres://postgres:dev@localhost:5432/tickerboard"
-npm run dev
-```
-
-The API listens on `localhost:8083`, runs the rules migration at startup,
-serves `/history`, `/rules`, and `/health`, and publishes rule changes to
-`rule-changes`.
-
-### Aggregator
-
-```powershell
-cd services/aggregator
-npm install
-$env:KAFKA_BROKERS="localhost:9092"
-$env:REDIS_URL="redis://localhost:6379"
-npm run dev
-```
-
-The aggregator listens on `localhost:8084` and maintains latest-price and
-in-progress candle keys in Redis.
-
-### Alerts
-
-```powershell
-cd services/alerts
-npm install
-$env:KAFKA_BROKERS="localhost:9092"
-$env:POSTGRES_URL="postgres://postgres:dev@localhost:5432/tickerboard"
-npm run dev
-```
-
-The alerts service listens on `localhost:8085`, consumes `ticks` and
-`rule-changes`, and publishes to `alerts` or `alerts-dlq`.
+- Web: `http://localhost:5173/health`
+- Gateway: `http://localhost:8080/health`
+- Persister: `http://localhost:8081/health`
+- API: `http://localhost:8083/health`
+- Aggregator: `http://localhost:8084/health`
+- Alerts: `http://localhost:8085/health`
+- Simulator: `http://localhost:8082/health`
 
 ## Service configuration
 
@@ -167,7 +111,8 @@ Copy `web/.env.example` to `web/.env.local` for frontend overrides.
   alert rules.
 - Gateway clients send `{"type":"subscribe","symbols":["AAPL","NVDA"]}`.
   The gateway returns the latest known tick for each subscribed symbol, then
-  streams live matching ticks.
+  streams live matching ticks. Alert events are sent as
+  `{"type":"alert","alert":{...}}` to clients subscribed to the alert symbol.
 
 ## Testing and verification
 

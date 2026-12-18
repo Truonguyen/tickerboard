@@ -45,6 +45,20 @@ services:
       timeout: 3s
       retries: 20
 
+  kafka-init:
+    image: apache/kafka:3.8.0
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --create --if-not-exists --topic ticks --partitions 1 --replication-factor 1 &&
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --create --if-not-exists --topic rule-changes --partitions 1 --replication-factor 1 &&
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --create --if-not-exists --topic alerts --partitions 1 --replication-factor 1 &&
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --create --if-not-exists --topic alerts-dlq --partitions 1 --replication-factor 1
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: "no"
+
   simulator:
     build: ./services/simulator
     ports: ["8082:8082"]
@@ -52,8 +66,8 @@ services:
       KAFKA_BROKERS: kafka:29092
       HEALTH_PORT: 8082
     depends_on:
-      kafka:
-        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
     healthcheck:
       test:
         [
@@ -72,9 +86,13 @@ services:
     environment:
       KAFKA_BROKERS: kafka:29092
       KAFKA_TOPIC: ticks
+      ALERTS_TOPIC: alerts
+      REDIS_URL: redis://redis:6379
       WS_PORT: 8080
     depends_on:
-      kafka:
+      kafka-init:
+        condition: service_completed_successfully
+      redis:
         condition: service_healthy
     healthcheck:
       test:
@@ -101,8 +119,8 @@ services:
       BATCH_INTERVAL_MS: 500
       HEALTH_PORT: 8081
     depends_on:
-      kafka:
-        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
     healthcheck:
@@ -116,3 +134,107 @@ services:
       interval: 10s
       timeout: 3s
       retries: 3
+
+  api:
+    build: ./services/api
+    restart: on-failure
+    ports: ["8083:8083"]
+    environment:
+      KAFKA_BROKERS: kafka:29092
+      KAFKA_TOPIC: rule-changes
+      POSTGRES_URL: postgres://postgres:dev@postgres:5432/tickerboard
+      PORT: 8083
+      CORS_ORIGIN: "*"
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8083/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  aggregator:
+    build: ./services/aggregator
+    restart: on-failure
+    ports: ["8084:8084"]
+    environment:
+      KAFKA_BROKERS: kafka:29092
+      KAFKA_GROUP_ID: aggregator
+      KAFKA_TOPIC: ticks
+      REDIS_URL: redis://redis:6379
+      HEALTH_PORT: 8084
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8084/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  alerts:
+    build: ./services/alerts
+    restart: on-failure
+    ports: ["8085:8085"]
+    environment:
+      KAFKA_BROKERS: kafka:29092
+      KAFKA_GROUP_ID: alerts
+      TICKS_TOPIC: ticks
+      RULE_CHANGES_TOPIC: rule-changes
+      ALERTS_TOPIC: alerts
+      ALERTS_DLQ_TOPIC: alerts-dlq
+      POSTGRES_URL: postgres://postgres:dev@postgres:5432/tickerboard
+      HEALTH_PORT: 8085
+    depends_on:
+      api:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8085/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  web:
+    build:
+      context: ./web
+      args:
+        VITE_WS_URL: ws://localhost:8080
+        VITE_HISTORY_URL: /history
+    ports: ["5173:80"]
+    depends_on:
+      api:
+        condition: service_healthy
+      gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5

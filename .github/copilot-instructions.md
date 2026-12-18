@@ -31,7 +31,9 @@ services/alerts, services/persister, web/, infra/
 - Explain non-obvious design decisions in comments
 
 ## Current state
-The `docker-compose.yml` stack with Kafka, Postgres, and Redis is complete.
+The `docker-compose.yml` stack runs Kafka, Postgres, Redis, simulator,
+gateway, persister, API, aggregator, alerts, and web app. A Kafka init service
+creates the required topics before application services start.
 The simulator publishes random-walk ticks to the `ticks` topic, and the tick
 flow from the simulator through Kafka has been verified.
 React initial UI is complete in `web/`: responsive market overview,
@@ -39,8 +41,9 @@ searchable watchlist, live activity feed, mock market data, and focused
 Vitest coverage. The gateway service consumes `ticks` from Kafka and broadcasts
 them to WebSocket clients. The React app connects to the gateway and renders
 the latest tick per symbol in a live table, subscribes to its watchlist symbols,
-and reconnects with exponential backoff. The gateway sends an in-memory latest
-tick snapshot for subscribed symbols before streaming live updates.
+and reconnects with exponential backoff. The gateway reads Redis-backed latest
+tick snapshots for subscribed symbols before streaming live updates and forwards
+alert events over the same WebSocket connection.
 The persister service consumes `ticks` with the `persister` consumer group,
 bulk-inserts buffered ticks into Postgres, and commits Kafka offsets only after
 successful inserts. On graceful shutdown, it pauses intake, drains in-flight
@@ -51,15 +54,16 @@ services. The persister exposes `GET /history` for 1m/5m OHLC candles. The
 React client includes a selected-symbol candlestick detail view using
 `lightweight-charts`; it loads history before applying buffered live ticks and
 supports switching intervals.
-The standalone `services/api` HTTP service exposes validated 1m/5m/1h OHLC
+The `services/api` HTTP service exposes validated 1m/5m/1h OHLC
 history queries from Postgres with CORS and `/health`. The React detail view
 fetches `/history` from that API, loads candles before applying live ticks,
 and ignores stale responses after a symbol switch.
 The API also stores alert rules in Postgres and publishes create/delete changes
 to the `rule-changes` Kafka topic.
-The standalone `services/aggregator` consumes `ticks`, writes latest prices to
+The `services/aggregator` consumes `ticks`, writes latest prices to
 Redis, maintains 1m/5m candle hashes with pipelined atomic updates, and exposes
 `/health`.
-The standalone `services/alerts` consumes `ticks` and `rule-changes`, loads
+The `services/alerts` consumes `ticks` and `rule-changes`, loads
 active rules from Postgres, atomically prevents duplicate triggers, publishes
 alert events with retry/DLQ handling, and exposes `/health`.
+The React activity panel renders live alert events delivered by the gateway.

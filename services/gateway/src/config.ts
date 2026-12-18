@@ -2,6 +2,8 @@ export interface GatewayConfig {
   kafkaBrokers: string[]
   kafkaGroupId: string
   kafkaTopic: string
+  alertsTopic: string
+  redisUrl: string
   wsPort: number
 }
 
@@ -32,6 +34,8 @@ export function loadConfig(environment: NodeJS.ProcessEnv): GatewayConfig {
     kafkaBrokers: brokers.split(',').map((broker) => broker.trim()),
     kafkaGroupId: environment.KAFKA_GROUP_ID ?? 'tickerboard-gateway',
     kafkaTopic: environment.KAFKA_TOPIC ?? 'ticks',
+    alertsTopic: environment.ALERTS_TOPIC ?? 'alerts',
+    redisUrl: environment.REDIS_URL ?? 'redis://localhost:6379',
     wsPort: parsePort(wsPort),
   }
 }

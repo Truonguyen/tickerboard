@@ -7,7 +7,7 @@ if not processed then
   return 0
 end
 
-redis.call('SET', KEYS[2], ARGV[1])
+redis.call('SET', KEYS[2], ARGV[4])
 
 local function update_candle(key, bucket, price)
   local current_bucket = redis.call('HGET', key, 'bucket')
@@ -65,6 +65,7 @@ export class RedisTickWriter {
       String(tick.price),
       String(oneMinuteBucket),
       String(fiveMinuteBucket),
+      JSON.stringify(tick),
     )
 
     const results = await pipeline.exec()

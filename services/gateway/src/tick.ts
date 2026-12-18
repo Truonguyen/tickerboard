@@ -4,14 +4,14 @@ export interface Tick {
   ts: number
 }
 
-export function parseTick(value: Buffer | null): Tick {
+export function parseTick(value: Buffer | string | null): Tick {
   if (!value) {
     throw new Error('Tick message has no value')
   }
 
   let parsed: unknown
   try {
-    parsed = JSON.parse(value.toString('utf8')) as unknown
+    parsed = JSON.parse(value.toString()) as unknown
   } catch (error) {
     throw new Error('Tick message is not valid JSON', { cause: error })
   }

@@ -1,6 +1,27 @@
 import { activityItems } from '../data'
+import type { ActivityItem, AlertEvent } from '../types'
 
-export function ActivityPanel() {
+interface ActivityPanelProps {
+  alerts: AlertEvent[]
+}
+
+function alertActivity(alert: AlertEvent): ActivityItem {
+  return {
+    id: `alert-${alert.ruleId}-${alert.ts}`,
+    symbol: alert.symbol,
+    type: 'alert',
+    title: `${alert.symbol} crossed ${alert.direction}`,
+    detail: `Price ${alert.price} crossed your ${alert.threshold} target`,
+    time: new Date(alert.ts).toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+    }),
+  }
+}
+
+export function ActivityPanel({ alerts }: ActivityPanelProps) {
+  const alertActivities = alerts.map(alertActivity)
+
   return (
     <aside id="activity" className="panel activity-panel">
       <div className="panel__header">
@@ -15,7 +36,7 @@ export function ActivityPanel() {
       </div>
 
       <div className="activity-list">
-        {activityItems.map((item) => (
+        {[...alertActivities, ...activityItems].map((item) => (
           <article className="activity-item" key={item.id}>
             <span className={`activity-item__icon activity-item__icon--${item.type}`}>
               {item.type === 'alert' ? '!' : '\u2197'}

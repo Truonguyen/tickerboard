@@ -72,4 +72,45 @@ describe('useTickStream', () => {
     unmount()
     vi.useRealTimers()
   })
+
+  it('keeps alert events delivered through the gateway', () => {
+    const { result } = renderHook(() =>
+      useTickStream('ws://gateway.test', ['AAPL']),
+    )
+    const socket = MockWebSocket.instances[0]
+
+    if (!socket) {
+      throw new Error('Expected a WebSocket connection')
+    }
+
+    act(() => socket.open())
+    act(() =>
+      socket.message(
+        JSON.stringify({
+          type: 'alert',
+          alert: {
+            ruleId: 'rule-1',
+            userId: 'user-1',
+            symbol: 'AAPL',
+            direction: 'above',
+            threshold: 190,
+            price: 195,
+            ts: 123,
+          },
+        }),
+      ),
+    )
+
+    expect(result.current.alerts).toEqual([
+      {
+        ruleId: 'rule-1',
+        userId: 'user-1',
+        symbol: 'AAPL',
+        direction: 'above',
+        threshold: 190,
+        price: 195,
+        ts: 123,
+      },
+    ])
+  })
 })

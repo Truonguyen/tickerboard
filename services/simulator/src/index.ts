@@ -10,7 +10,13 @@ const kafka = new Kafka({
 const producer = kafka.producer();
 const healthPort = Number(process.env.HEALTH_PORT ?? 8082);
 
-const prices: Record<string, number> = { AAPL: 189, MSFT: 411, NVDA: 902, TSLA: 178 };
+const prices: Record<string, number> = {
+  AAPL: 189,
+  MSFT: 411,
+  NVDA: 902,
+  AMZN: 208,
+  TSLA: 178,
+};
 let producerConnected = false;
 let lastPublishedAt = 0;
 let lastPublishError: unknown;

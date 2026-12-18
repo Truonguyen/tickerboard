@@ -1,10 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
+import { parseAlert } from '../alert'
 import { parseTick } from '../tick'
-import type { ConnectionStatus, Tick, TickEvent } from '../types'
+import type {
+  AlertEvent,
+  ConnectionStatus,
+  Tick,
+  TickEvent,
+} from '../types'
 
 const INITIAL_RECONNECT_DELAY_MS = 1000
 const MAX_RECONNECT_DELAY_MS = 30000
 const MAX_BUFFERED_TICK_EVENTS = 2000
+const MAX_BUFFERED_ALERTS = 50
 
 export function getReconnectDelay(attempt: number): number {
   return Math.min(
@@ -16,6 +23,7 @@ export function getReconnectDelay(attempt: number): number {
 export interface TickStreamState {
   ticks: Tick[]
   tickEvents: TickEvent[]
+  alerts: AlertEvent[]
   status: ConnectionStatus
   error: string | null
 }
@@ -26,6 +34,7 @@ export function useTickStream(
 ): TickStreamState {
   const [latestTicks, setLatestTicks] = useState(new Map<string, Tick>())
   const [tickEvents, setTickEvents] = useState<TickEvent[]>([])
+  const [alerts, setAlerts] = useState<AlertEvent[]>([])
   const [status, setStatus] = useState<ConnectionStatus>('connecting')
   const [error, setError] = useState<string | null>(null)
   const tickSequenceRef = useRef(0)
@@ -70,6 +79,14 @@ export function useTickStream(
         }
 
         try {
+          const alert = parseAlert(event.data)
+          if (alert) {
+            setAlerts((current) =>
+              [...current, alert].slice(-MAX_BUFFERED_ALERTS),
+            )
+            return
+          }
+
           const tick = parseTick(event.data)
           setLatestTicks((current) => {
             const next = new Map(current)
@@ -113,6 +130,7 @@ export function useTickStream(
       left.symbol.localeCompare(right.symbol),
     ),
     tickEvents,
+    alerts,
     status,
     error,
   }

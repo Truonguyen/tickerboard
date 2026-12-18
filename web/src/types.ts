@@ -23,7 +23,7 @@ export interface WatchlistItem {
 }
 
 export interface ActivityItem {
-  id: number
+  id: number | string
   symbol: string
   type: 'price' | 'alert'
   title: string
@@ -40,6 +40,16 @@ export interface Tick {
 export interface TickEvent {
   sequence: number
   tick: Tick
+}
+
+export interface AlertEvent {
+  ruleId: string
+  userId: string
+  symbol: string
+  direction: 'above' | 'below'
+  threshold: number
+  price: number
+  ts: number
 }
 
 export type ConnectionStatus =

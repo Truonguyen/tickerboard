@@ -1,35 +1,47 @@
 import { createServer } from 'node:http'
+import { Redis } from 'ioredis'
 import { Kafka } from 'kafkajs'
 import { WebSocket, WebSocketServer } from 'ws'
+import { parseAlert } from './alert.js'
 import { broadcastTick } from './broadcast.js'
+import { broadcastAlert } from './broadcastAlert.js'
 import { loadConfig } from './config.js'
-import { sendSnapshot } from './snapshot.js'
+import { loadLatestTicks, sendSnapshot } from './snapshot.js'
 import { parseTick } from './tick.js'
 import { parseSubscribeMessage } from './subscriptions.js'
 
 async function main(): Promise<void> {
   const config = loadConfig(process.env)
+  const redis = new Redis(config.redisUrl)
   const kafka = new Kafka({
     clientId: 'tickerboard-gateway',
     brokers: config.kafkaBrokers,
   })
   const consumer = kafka.consumer({ groupId: config.kafkaGroupId })
   let kafkaReady = false
-  const healthServer = createServer((request, response) => {
+  const healthServer = createServer(async (request, response) => {
     if (request.method !== 'GET' || request.url !== '/health') {
       response.writeHead(404).end()
       return
     }
 
-    const healthy = kafkaReady
-    response.writeHead(healthy ? 200 : 503, {
-      'content-type': 'application/json',
-    })
-    response.end(JSON.stringify({ status: healthy ? 'ok' : 'unavailable' }))
+    try {
+      await redis.ping()
+      const healthy = kafkaReady
+      response.writeHead(healthy ? 200 : 503, {
+        'content-type': 'application/json',
+      })
+      response.end(JSON.stringify({ status: healthy ? 'ok' : 'unavailable' }))
+    } catch (error) {
+      console.error('Gateway health check failed', error)
+      response.writeHead(503, { 'content-type': 'application/json' })
+      response.end(JSON.stringify({ status: 'unavailable' }))
+    }
   })
   const webSocketServer = new WebSocketServer({ noServer: true })
   const subscriptions = new Map<WebSocket, Set<string>>()
-  const latestTicks = new Map<string, ReturnType<typeof parseTick>>()
+  const snapshotPending = new Set<WebSocket>()
+  const pendingTicks = new Map<WebSocket, ReturnType<typeof parseTick>[]>()
 
   webSocketServer.on('error', (error) => {
     console.error('WebSocket server error', error)
@@ -56,11 +68,41 @@ async function main(): Promise<void> {
       }
 
       subscriptions.set(client, new Set(symbols))
-      sendSnapshot(client, symbols, latestTicks, (error) => {
-        console.error('Failed to send tick snapshot to WebSocket client', error)
-      })
+      snapshotPending.add(client)
+      pendingTicks.set(client, [])
+      void loadLatestTicks(redis, symbols)
+        .then((latestTicks) => {
+          sendSnapshot(client, symbols, latestTicks, (error) => {
+            console.error(
+              'Failed to send tick snapshot to WebSocket client',
+              error,
+            )
+          })
+        })
+        .catch((error: unknown) => {
+          console.error('Failed to load tick snapshot from Redis', error)
+        })
+        .finally(() => {
+          snapshotPending.delete(client)
+          const queuedTicks = pendingTicks.get(client) ?? []
+          pendingTicks.delete(client)
+          for (const tick of queuedTicks) {
+            broadcastTick(
+              [client],
+              tick,
+              subscriptions,
+              (error) => {
+                console.error('Failed to send queued tick', error)
+              },
+            )
+          }
+        })
     })
-    client.on('close', () => subscriptions.delete(client))
+    client.on('close', () => {
+      subscriptions.delete(client)
+      snapshotPending.delete(client)
+      pendingTicks.delete(client)
+    })
   })
 
   healthServer.on('upgrade', (request, socket, head) => {
@@ -91,19 +133,43 @@ async function main(): Promise<void> {
 
   await consumer.connect()
   await consumer.subscribe({ topic: config.kafkaTopic, fromBeginning: false })
+  await consumer.subscribe({
+    topic: config.alertsTopic,
+    fromBeginning: false,
+  })
 
   await consumer.run({
-    eachMessage: async ({ message }) => {
+    eachMessage: async ({ topic, message }) => {
+      if (topic === config.alertsTopic) {
+        const alert = parseAlert(message.value)
+        broadcastAlert(
+          webSocketServer.clients,
+          alert,
+          subscriptions,
+          (error) => {
+            console.error('Failed to send alert to WebSocket client', error)
+          },
+        )
+        return
+      }
+
       const tick = parseTick(message.value)
-      latestTicks.set(tick.symbol, tick)
-      broadcastTick(webSocketServer.clients, tick, subscriptions, (error) => {
-        console.error('Failed to send tick to WebSocket client', error)
-      })
+      for (const client of webSocketServer.clients) {
+        if (snapshotPending.has(client)) {
+          pendingTicks.get(client)?.push(tick)
+          continue
+        }
+
+        broadcastTick([client], tick, subscriptions, (error) => {
+          console.error('Failed to send tick to WebSocket client', error)
+        })
+      }
     },
   })
 
   const shutdown = async (): Promise<void> => {
     await consumer.disconnect()
+    await redis.quit()
     for (const client of webSocketServer.clients) {
       client.close()
     }
@@ -138,7 +204,7 @@ async function main(): Promise<void> {
   })
 
   console.log(
-    `Gateway listening on ws://localhost:${config.wsPort} and /health; consuming ${config.kafkaTopic}`,
+    `Gateway listening on ws://localhost:${config.wsPort} and /health; consuming ${config.kafkaTopic} and ${config.alertsTopic}`,
   )
 }
 

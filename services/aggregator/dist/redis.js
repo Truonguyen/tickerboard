@@ -4,7 +4,7 @@ if not processed then
   return 0
 end
 
-redis.call('SET', KEYS[2], ARGV[1])
+redis.call('SET', KEYS[2], ARGV[4])
 
 local function update_candle(key, bucket, price)
   local current_bucket = redis.call('HGET', key, 'bucket')
@@ -52,7 +52,7 @@ export class RedisTickWriter {
     }
     async write(tick, oneMinuteBucket, fiveMinuteBucket) {
         const pipeline = this.redis.pipeline();
-        pipeline.eval(UPDATE_TICK_SCRIPT, 4, `processed:${tickIdentity(tick)}`, `latest:${tick.symbol}`, `candle:${tick.symbol}:1m`, `candle:${tick.symbol}:5m`, String(tick.price), String(oneMinuteBucket), String(fiveMinuteBucket));
+        pipeline.eval(UPDATE_TICK_SCRIPT, 4, `processed:${tickIdentity(tick)}`, `latest:${tick.symbol}`, `candle:${tick.symbol}:1m`, `candle:${tick.symbol}:5m`, String(tick.price), String(oneMinuteBucket), String(fiveMinuteBucket), JSON.stringify(tick));
         const results = await pipeline.exec();
         if (results === null) {
             throw new Error('Redis pipeline returned no results');

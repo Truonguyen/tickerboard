@@ -1,6 +1,7 @@
 import { WebSocket } from 'ws'
+import type { Redis } from 'ioredis'
 import { describe, expect, it, vi } from 'vitest'
-import { sendSnapshot } from './snapshot.js'
+import { loadLatestTicks, sendSnapshot } from './snapshot.js'
 
 describe('sendSnapshot', () => {
   it('sends one latest tick per subscribed symbol', () => {
@@ -29,6 +30,29 @@ describe('sendSnapshot', () => {
       JSON.stringify({ symbol: 'MSFT', price: 411.1, ts: 124 }),
     )
     expect(client.send).toHaveBeenCalledTimes(2)
+  })
+
+  describe('loadLatestTicks', () => {
+    it('loads JSON latest ticks from Redis for subscribed symbols', async () => {
+      const redis = {
+        mget: vi.fn(async () => [
+          JSON.stringify({ symbol: 'AAPL', price: 189.2, ts: 123 }),
+          null,
+        ]),
+      } as unknown as Pick<Redis, 'mget'>
+
+      await expect(
+        loadLatestTicks(redis, ['AAPL', 'MSFT']),
+      ).resolves.toEqual(
+        new Map([
+          ['AAPL', { symbol: 'AAPL', price: 189.2, ts: 123 }],
+        ]),
+      )
+      expect(redis.mget).toHaveBeenCalledWith(
+        'latest:AAPL',
+        'latest:MSFT',
+      )
+    })
   })
 
   it('does not send snapshots to closed clients', () => {
